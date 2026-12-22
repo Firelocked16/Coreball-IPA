@@ -1,36 +1,33 @@
-name: Build HTML IPA on Ubuntu
+name: Build Unsigned IPA
 on: [push]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - name: Package HTML into IPA
+      - name: Extract Source
+        run: tar -xzf ios_source.tar.gz
+      - name: Install Pods if needed
         run: |
-          mkdir -p Payload/Coreball.app
-          cp index.html Payload/Coreball.app/index.html
-          cat << 'EOF' > Payload/Coreball.app/Info.plist
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleExecutable</key>
-            <string>Coreball</string>
-            <key>CFBundleIdentifier</key>
-            <string>com.firelocked.coreball</string>
-            <key>CFBundleName</key>
-            <string>Coreball</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleShortVersionString</key>
-            <string>1.0</string>
-            <key>CFBundleVersion</key>
-            <string>1</string>
-            <key>LSRequiresIPhoneOS</key>
-            <true/>
-          </dict>
-          </plist>
-          EOF
+          PODFILE=$(find . -maxdepth 4 -name "Podfile" | head -n 1)
+          if [ -n "$PODFILE" ]; then
+            cd "$(dirname "$PODFILE")" && pod install
+          fi
+      - name: Build .app
+        run: |
+          WORKSPACE=$(find . -maxdepth 4 -name "*.xcworkspace" ! -path "*.xcodeproj/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
+          if [ -n "$WORKSPACE" ]; then
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
+            xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -sdk iphoneos -configuration Release CONFIGURATION_BUILD_DIR=$PWD/build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+          else
+            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
+            xcodebuild -project "$PROJECT" -scheme "$SCHEME" -sdk iphoneos -configuration Release CONFIGURATION_BUILD_DIR=$PWD/build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+          fi
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/*.app Payload/
           zip -r Coreball.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
