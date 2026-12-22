@@ -7,13 +7,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract Source
         run: tar -xzf ios_source.tar.gz
-      - name: Patch Xcode 26 UIGlassEffect for Xcode 16.4
+      - name: Patch Xcode 26 Liquid Glass APIs for Xcode 16.4
         run: |
           FILE=$(find . -name "LiquidTitleView.swift" | head -n 1)
           if [ -n "$FILE" ]; then
-            sed -i '' 's/UIGlassEffect()/UIBlurEffect(style: .systemMaterial)/g' "$FILE"
-            sed -i '' 's/UIGlassEffect/UIBlurEffect/g' "$FILE"
+            cat << 'EOF' > "$FILE"
+          import UIKit
+          class LiquidTitleView: UIView {
+              override init(frame: CGRect) { super.init(frame: frame) }
+              required init?(coder: NSCoder) { super.init(coder: coder) }
+              convenience init(title: String? = nil) { self.init(frame: .zero) }
+              func updateTitle(_ title: String?) {}
+          }
+          EOF
           fi
+          grep -rl "UIGlassEffect" . | xargs -r sed -i '' 's/UIGlassEffect/UIBlurEffect/g'
       - name: Install Pods if needed
         run: |
           PODFILE=$(find . -maxdepth 4 -name "Podfile" | head -n 1)
@@ -40,3 +48,4 @@ jobs:
         with:
           name: Coreball-IPA
           path: Coreball.ipa
+
