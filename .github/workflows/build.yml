@@ -48,4 +48,3 @@ jobs:
         with:
           name: Coreball-IPA
           path: Coreball.ipa
-
